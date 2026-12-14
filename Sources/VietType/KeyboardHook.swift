@@ -1,7 +1,7 @@
 import Cocoa
 import VietEngine
 
-/// App tự điền gợi ý và bôi đen phần gợi ý ngay sau con trỏ khi đang gõ.
+/// App bỏ qua phím xoá do bộ gõ gửi khi đang hiện gợi ý; ở đó chữ được thay qua Accessibility.
 private let autocompleteApps: Set<String> = ["com.apple.Spotlight"]
 /// Nhận ra phím do chính app gửi (theo mã tiến trình nguồn) để không xử lý lại chúng.
 private let ownProcessID = Int64(ProcessInfo.processInfo.processIdentifier)
@@ -146,35 +146,54 @@ final class KeyboardHook {
         let deleteCount = old.count - common
 
         if deleteCount > 0 {
-            // Spotlight tự điền rồi bôi đen phần gợi ý phía sau con trỏ; khi đó phím xoá đầu tiên
-            // chỉ xoá phần bôi đen, nên phải xoá thêm một lần. Chỉ hỏi Accessibility ở Spotlight:
-            // hỏi các app Chromium/Electron (Zalo, VS Code...) bật chế độ trình đọc màn hình của chúng.
-            let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
-            let selection = autocompleteApps.contains(app) ? focusedSelection() : nil
-            let extra = (selection?.length ?? 0) > 0 ? 1 : 0
-            for _ in 0..<(deleteCount + extra) { postBackspace(proxy: proxy) }
+            // Spotlight bỏ qua phím xoá đầu tiên sau mỗi chữ gõ khi đang hiện gợi ý (phần gợi ý
+            // không nằm trong ô chữ nên không dò được). Vì vậy ở Spotlight thay chữ trực tiếp qua
+            // Accessibility: chọn đúng phần cần đổi rồi ghi chữ mới vào, không gửi phím xoá.
+            // Khung Spotlight không làm Spotlight thành app trên cùng, nên hỏi macOS app nào đang
+            // giữ ô nhập liệu; câu hỏi này không gửi tới app đó, nên không làm chậm Zalo/VS Code.
+            let app = focusedApplicationBundleID()
+            if let app, autocompleteApps.contains(app) {
+                if replaceInFocusedField(removing: String(old[common...]).utf16.count,
+                                         inserting: String(new[common...])) { return }
+            }
+            for _ in 0..<deleteCount { postBackspace(proxy: proxy) }
         }
         // Gửi cả phần chữ mới trong một phím, giống các bộ gõ khác.
         let inserted = Array(String(new[common...]).utf16)
         if !inserted.isEmpty { post(unicode: inserted, proxy: proxy) }
     }
 
-    /// Vùng chữ đang bôi đen trong ô nhập liệu đang focus (hỏi qua Accessibility).
-    /// App không trả lời kịp (quá 50 ms) hoặc không hỗ trợ thì trả về nil.
-    private func focusedSelection() -> CFRange? {
+    /// Thay `removing` đơn vị UTF-16 ngay trước con trỏ bằng `inserting`, qua Accessibility.
+    /// Trả về false (không đổi gì) nếu ô nhập liệu không cho làm vậy.
+    private func replaceInFocusedField(removing count: Int, inserting text: String) -> Bool {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.05)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
         let element = focused as! AXUIElement
         AXUIElementSetMessagingTimeout(element, 0.05)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
-        return range
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return false }
+        var cursor = CFRange()
+        guard AXValueGetValue(value as! AXValue, .cfRange, &cursor), cursor.length == 0, cursor.location >= count else { return false }
+        var target = CFRange(location: cursor.location - count, length: count)
+        guard let range = AXValueCreate(.cfRange, &target),
+              AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, range) == .success else { return false }
+        return AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success
+    }
+
+    /// Bundle ID của app đang giữ ô nhập liệu có con trỏ.
+    private func focusedApplicationBundleID() -> String? {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.05)
+        var app: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &app) == .success,
+              let app, CFGetTypeID(app) == AXUIElementGetTypeID() else { return nil }
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(app as! AXUIElement, &pid) == .success else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
     }
 
     private func postBackspace(proxy: CGEventTapProxy) {
