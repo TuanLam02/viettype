@@ -34,10 +34,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.refreshTitle()
         }
 
+        enableLaunchAtLoginOnFirstRun()
         startWhenPermitted()
         // Secure Input (ô mật khẩu, Terminal...) chặn mọi app bắt phím: hiện khoá để anh biết lý do.
         Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.refreshTitle() }
         refreshTitle()
+    }
+
+    /// Lần đầu mở app thì tự bật "Khởi động cùng máy" (tắt được trong menu, app không bật lại).
+    private func enableLaunchAtLoginOnFirstRun() {
+        let key = "didSetUpLaunchAtLogin"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        try? SMAppService.mainApp.register()
     }
 
     private func startWhenPermitted() {
