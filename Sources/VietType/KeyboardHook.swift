@@ -3,6 +3,15 @@ import VietEngine
 
 /// App bỏ qua phím xoá do bộ gõ gửi khi đang hiện gợi ý; ở đó chữ được thay qua Accessibility.
 private let autocompleteApps: Set<String> = ["com.apple.Spotlight"]
+/// Trình duyệt: thanh địa chỉ tự điền phần gợi ý và bôi đen nó ngay sau con trỏ, nên phím xoá
+/// đầu tiên chỉ xoá phần bôi đen. Ở đây gõ trước một ký tự đệm (đè lên phần bôi đen, nếu có)
+/// rồi xoá thêm một lần. Không hỏi Accessibility để khỏi bật chế độ trình đọc màn hình của Chromium.
+private let browserApps: Set<String> = [
+    "com.google.Chrome", "com.microsoft.edgemac", "com.apple.Safari", "com.brave.Browser",
+    "company.thebrowser.Browser", "org.mozilla.firefox", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+]
+/// Ký tự đệm: khoảng trắng hẹp, thanh địa chỉ không tự điền gợi ý sau ký tự này.
+private let placeholderCharacter: UniChar = 0x202F
 /// Nhận ra phím do chính app gửi (theo mã tiến trình nguồn) để không xử lý lại chúng.
 private let ownProcessID = Int64(ProcessInfo.processInfo.processIdentifier)
 /// Khoảng cách thời điểm tối thiểu giữa các phím app gửi, để mỗi phím có thời điểm riêng
@@ -156,7 +165,9 @@ final class KeyboardHook {
                 if replaceInFocusedField(removing: String(old[common...]).utf16.count,
                                          inserting: String(new[common...])) { return }
             }
-            for _ in 0..<deleteCount { postBackspace(proxy: proxy) }
+            let isBrowser = NSWorkspace.shared.frontmostApplication?.bundleIdentifier.map(browserApps.contains) ?? false
+            if isBrowser { post(unicode: [placeholderCharacter], proxy: proxy) }
+            for _ in 0..<(deleteCount + (isBrowser ? 1 : 0)) { postBackspace(proxy: proxy) }
         }
         // Gửi cả phần chữ mới trong một phím, giống các bộ gõ khác.
         let inserted = Array(String(new[common...]).utf16)
