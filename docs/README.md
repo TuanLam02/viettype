@@ -8,7 +8,7 @@ Bộ gõ tiếng Việt Telex nhẹ cho macOS (Apple Silicon và Intel). App ch�
 
 ## Tải về và dùng ngay
 
-1. Vào trang [Releases](https://github.com/TuanLam02/viettype/releases) (đăng nhập GitHub), tải file `VietType-x.y.dmg` mới nhất.
+1. Vào trang [Releases](https://github.com/TuanLam02/viettype/releases), tải file `VietType-x.y.dmg` mới nhất.
 2. Mở file `.dmg`, kéo **VietType** vào thư mục **Applications**.
 3. Mở VietType trong Applications. Lần đầu macOS báo không mở được vì app không đến từ App Store hay nhà phát triển đã đăng ký với Apple: vào **System Settings → Privacy & Security**, kéo xuống, bấm **Open Anyway**.
 4. Khi VietType xin quyền, bật **VietType** trong **Privacy & Security → Accessibility**.
