@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         enableLaunchAtLoginOnFirstRun()
         startWhenPermitted()
-        // Secure Input (ô mật khẩu, Terminal...) chặn mọi app bắt phím: hiện khoá để anh biết lý do.
+        // Secure Input (ô mật khẩu, Terminal...) chặn mọi app bắt phím: hiện khoá để biết lý do.
         Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.refreshTitle() }
         refreshTitle()
     }

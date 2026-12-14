@@ -27,8 +27,7 @@ private let autocorrectingApps: Set<String> = [
 private let placeholderCharacter: UniChar = 0x202F
 /// Nhận ra phím do chính app gửi (theo mã tiến trình nguồn) để không xử lý lại chúng.
 private let ownProcessID = Int64(ProcessInfo.processInfo.processIdentifier)
-/// Khoảng cách thời điểm tối thiểu giữa các phím app gửi, để mỗi phím có thời điểm riêng
-/// như phím thật (giống cách GoTiengViet gửi phím).
+/// Khoảng cách thời điểm tối thiểu giữa các phím app gửi, để mỗi phím có thời điểm riêng như phím thật.
 private let syntheticEventSpacingNs: UInt64 = 100_000
 private let backspaceKeyCode: CGKeyCode = 51
 
@@ -230,11 +229,9 @@ final class KeyboardHook {
         let deleteCount = old.count - common
 
         if deleteCount > 0 {
-            // Spotlight bỏ qua phím xoá đầu tiên sau mỗi chữ gõ khi đang hiện gợi ý (phần gợi ý
-            // không nằm trong ô chữ nên không dò được). Vì vậy ở Spotlight thay chữ trực tiếp qua
-            // Accessibility: chọn đúng phần cần đổi rồi ghi chữ mới vào, không gửi phím xoá.
-            // Khung Spotlight không làm Spotlight thành app trên cùng, nên hỏi macOS app nào đang
-            // giữ ô nhập liệu; câu hỏi này không gửi tới app đó, nên không làm chậm Zalo/VS Code.
+            // Spotlight bỏ qua phím xoá gửi ngay sau chữ vừa gõ, nên ở đó thay chữ qua Accessibility.
+            // Khung Spotlight không thành app trên cùng, nên hỏi macOS app nào giữ ô nhập liệu;
+            // câu hỏi này không gửi tới app đó, nên không làm chậm các app Chromium/Electron.
             let app = focusedApplicationBundleID()
             if let app, autocompleteApps.contains(app) {
                 if replaceInFocusedField(removing: String(old[common...]).utf16.count,
@@ -244,7 +241,7 @@ final class KeyboardHook {
             if isBrowser { post(unicode: [placeholderCharacter], proxy: proxy) }
             for _ in 0..<(deleteCount + (isBrowser ? 1 : 0)) { postBackspace(proxy: proxy) }
         }
-        // Gửi cả phần chữ mới trong một phím, giống các bộ gõ khác.
+        // Gửi cả phần chữ mới trong một phím.
         let inserted = Array(String(new[common...]).utf16)
         if !inserted.isEmpty { post(unicode: inserted, proxy: proxy) }
     }
@@ -292,7 +289,7 @@ final class KeyboardHook {
 
     private func send(_ event: CGEvent, proxy: CGEventTapProxy) {
         // Giữ các cờ hệ thống như phím thật (gồm cờ "không gộp phím"), chỉ bỏ phím bổ trợ.
-        // Thiếu các cờ này, Zalo làm mất chữ vừa thêm dấu khi gõ nhanh (đã kiểm chứng).
+        // Thiếu các cờ này, Zalo làm mất chữ vừa thêm dấu khi gõ nhanh.
         event.flags = event.flags
             .subtracting([.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskAlphaShift])
             .union(.maskNonCoalesced)

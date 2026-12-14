@@ -1,8 +1,5 @@
-/// Bộ xử lý gõ Telex cho một từ đang soạn.
-///
-/// Engine chỉ giữ từ hiện tại. Lớp giao tiếp với macOS hiển thị `composed`
-/// dưới dạng chữ đang soạn và đưa hẳn vào ô nhập liệu khi gặp dấu cách, dấu câu...
-/// Nhờ vậy không bao giờ phải gửi phím Backspace giả cho ứng dụng.
+/// Bộ xử lý gõ Telex cho từ đang gõ. Chỉ giữ từ hiện tại và từ vừa gõ xong (để xoá ngược về
+/// thì sửa dấu tiếp được); lớp bắt phím so `composed` trước và sau mỗi phím để biết cần sửa chữ nào.
 public final class TelexEngine {
     /// true: đặt dấu kiểu "oà, uý"; false: kiểu "òa, úy".
     public var modernToneStyle: Bool
