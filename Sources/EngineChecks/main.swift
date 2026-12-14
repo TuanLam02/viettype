@@ -104,6 +104,8 @@ check("uwng tuwj", "ưng tự")
 
 // Xoá rồi gõ tiếp chữ không phải tiếng Việt: trả lại phím gốc không dấu
 check("vieejt<sh", "vieejsh")
+check("VIEEJT<TNAM", "VIEEJTNAM")
+check("DDAAY<YK", "DDAAYK")
 
 // Xoá ngược về từ vừa gõ xong để sửa dấu tiếp
 check("vieet <j", "việt")

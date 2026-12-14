@@ -137,21 +137,25 @@ public final class TelexEngine {
     private static func telexKeys(for text: [Character]) -> [Character] {
         let markKey: [Character: Character] = ["â": "a", "ă": "w", "ê": "e", "ô": "o", "ơ": "w", "ư": "w"]
         let toneKeys: [Character] = ["s", "f", "r", "x", "j"]
+        // Phím dấu viết hoa theo chữ mang dấu: "VIỆT" -> "VIEEJT".
+        func cased(_ key: Character, like c: Character) -> Character {
+            VietnameseLetters.isUpper(c) ? Character(key.uppercased()) : key
+        }
         var keys: [Character] = []
-        var tone = 0
+        var toneKey: Character?
         for c in text {
             if c == "đ" || c == "Đ" {
-                keys += [c == "Đ" ? "D" : "d", "d"]
+                keys += [cased("d", like: c), cased("d", like: c)]
                 continue
             }
-            let plain = VietnameseLetters.plain(of: c)
-            keys.append(VietnameseLetters.isUpper(c) ? Character(plain.uppercased()) : plain)
+            keys.append(cased(VietnameseLetters.plain(of: c), like: c))
             if VietnameseLetters.isVowel(c) {
-                if let mark = markKey[VietnameseLetters.base(of: c)] { keys.append(mark) }
-                if VietnameseLetters.tone(of: c) != 0 { tone = VietnameseLetters.tone(of: c) }
+                if let mark = markKey[VietnameseLetters.base(of: c)] { keys.append(cased(mark, like: c)) }
+                let tone = VietnameseLetters.tone(of: c)
+                if tone != 0 { toneKey = cased(toneKeys[tone - 1], like: c) }
             }
         }
-        if tone != 0 { keys.append(toneKeys[tone - 1]) }
+        if let toneKey { keys.append(toneKey) }
         return keys
     }
 
