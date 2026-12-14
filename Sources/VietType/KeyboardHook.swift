@@ -4,8 +4,6 @@ import VietEngine
 /// Đánh dấu các phím do chính app gửi, để không xử lý lại chúng.
 private let syntheticMarker: Int64 = 0x5649_4554 // "VIET"
 private let backspaceKeyCode: CGKeyCode = 51
-/// Ký tự đệm (khoảng trắng hẹp) dùng để xoá phần gợi ý đang bôi đen trước khi sửa chữ.
-private let placeholderCharacter: UniChar = 0x202F
 
 /// Bắt phím toàn hệ thống và thêm dấu tiếng Việt cho từ đang gõ.
 ///
@@ -140,14 +138,32 @@ final class KeyboardHook {
         let deleteCount = old.count - common
 
         if deleteCount > 0 {
-            // Ký tự đệm thay thế phần gợi ý đang bôi đen (Spotlight, thanh địa chỉ...),
-            // nên các phím xoá sau đó luôn xoá đúng chữ, không bị đúp chữ.
-            post(unicode: [placeholderCharacter], proxy: proxy)
-            for _ in 0...deleteCount { postBackspace(proxy: proxy) }
+            // Spotlight, thanh địa chỉ trình duyệt... tự điền rồi bôi đen phần gợi ý phía sau con trỏ.
+            // Khi đó phím xoá đầu tiên chỉ xoá phần bôi đen, nên phải xoá thêm một lần.
+            let extra = focusedFieldHasSelection() ? 1 : 0
+            for _ in 0..<(deleteCount + extra) { postBackspace(proxy: proxy) }
         }
         for character in new[common...] {
             post(unicode: Array(String(character).utf16), proxy: proxy)
         }
+    }
+
+    /// Ô nhập liệu đang focus có vùng chữ được bôi đen hay không (hỏi qua Accessibility).
+    /// App không trả lời kịp (quá 50 ms) hoặc không hỗ trợ thì coi như không có.
+    private func focusedFieldHasSelection() -> Bool {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.05)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+        let element = focused as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, 0.05)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return false }
+        var range = CFRange()
+        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return false }
+        return range.length > 0
     }
 
     private func postBackspace(proxy: CGEventTapProxy) {
