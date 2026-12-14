@@ -12,6 +12,10 @@ public final class TelexEngine {
     private var rawKeys: [Character] = []
     /// Ngừng chuyển đổi cho tới hết từ (từ tiếng Anh, hoặc người dùng vừa huỷ dấu).
     private var literalMode = false
+    /// Từ vừa kết thúc bằng dấu cách/dấu câu, và số ký tự đã gõ sau nó. Xoá hết các ký tự đó
+    /// thì từ được mở lại để sửa dấu tiếp (gõ "viet ", xoá dấu cách, gõ "j" ra "việt").
+    private var previousWord: [Character] = []
+    private var charactersAfterPreviousWord = 0
 
     public init(modernToneStyle: Bool = false) {
         self.modernToneStyle = modernToneStyle
@@ -20,7 +24,26 @@ public final class TelexEngine {
     public var composed: String { String(word) }
     public var isEmpty: Bool { word.isEmpty }
 
+    /// Bỏ từ đang soạn và quên từ trước đó (con trỏ có thể đã đổi chỗ).
     public func reset() {
+        clearWord()
+        previousWord.removeAll()
+        charactersAfterPreviousWord = 0
+    }
+
+    /// Kết thúc từ bằng một ký tự không phải chữ cái được gõ ra ô nhập liệu (dấu cách, dấu câu, số).
+    /// Từ vừa kết thúc được nhớ lại để mở ra sửa tiếp nếu người dùng xoá ngược về nó.
+    public func endWord() {
+        if !word.isEmpty {
+            previousWord = word
+            charactersAfterPreviousWord = 1
+        } else if !previousWord.isEmpty {
+            charactersAfterPreviousWord += 1
+        }
+        clearWord()
+    }
+
+    private func clearWord() {
         word.removeAll()
         rawKeys.removeAll()
         literalMode = false
@@ -28,6 +51,7 @@ public final class TelexEngine {
 
     /// Xử lý một phím chữ cái ASCII (a-z, A-Z).
     public func process(_ key: Character) {
+        previousWord.removeAll()
         rawKeys.append(key)
         if literalMode {
             word.append(key)
@@ -72,17 +96,27 @@ public final class TelexEngine {
         }
     }
 
-    /// Xoá ký tự cuối của từ đang soạn. Trả về false nếu không còn gì để xoá.
+    /// Người dùng xoá một ký tự. Xoá trong từ đang soạn, hoặc khi đã xoá hết các ký tự gõ sau
+    /// từ trước đó thì mở lại từ đó để sửa tiếp. Trả về true nếu từ trước vừa được mở lại.
     @discardableResult
     public func backspace() -> Bool {
-        guard !word.isEmpty else { return false }
-        word.removeLast()
-        if word.isEmpty {
-            reset()
-            return true
+        guard word.isEmpty else {
+            word.removeLast()
+            if word.isEmpty {
+                clearWord()
+            } else {
+                rawKeys = word
+                literalMode = !VietnameseSyllable.isValid(word)
+            }
+            return false
         }
+        guard !previousWord.isEmpty else { return false }
+        charactersAfterPreviousWord -= 1
+        guard charactersAfterPreviousWord == 0 else { return false }
+        word = previousWord
         rawKeys = word
         literalMode = !VietnameseSyllable.isValid(word)
+        previousWord.removeAll()
         return true
     }
 

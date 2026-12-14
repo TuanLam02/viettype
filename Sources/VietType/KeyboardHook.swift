@@ -113,8 +113,13 @@ final class KeyboardHook {
         }
 
         guard let key = typedCharacter(event), key.isASCII, key.isLetter else {
-            // Dấu cách, dấu câu, số, Enter, mũi tên...: kết thúc từ.
-            engine.reset()
+            if let key = typedCharacter(event), let value = key.asciiValue, (0x20...0x7E).contains(value) {
+                // Dấu cách, dấu câu, số: kết thúc từ nhưng nhớ nó, để xoá ngược về thì sửa dấu tiếp được.
+                engine.endWord()
+            } else {
+                // Enter, Tab, Esc, mũi tên...: con trỏ có thể đã đổi chỗ, bắt đầu từ mới.
+                engine.reset()
+            }
             return passThrough
         }
 

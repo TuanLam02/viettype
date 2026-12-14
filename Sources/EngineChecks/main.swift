@@ -5,22 +5,29 @@ import VietEngine
 var failures = 0
 var total = 0
 
-/// Gõ chuỗi phím (dấu cách = kết thúc từ) và so sánh với kết quả mong đợi.
+/// Gõ chuỗi phím (dấu cách = kết thúc từ, "<" = xoá) và so sánh với kết quả mong đợi.
+/// Mô phỏng ô nhập liệu: `text` là phần đã gõ xong, từ đang soạn nằm ngay sau nó.
 func check(_ keys: String, _ expected: String, modern: Bool = false, line: UInt = #line) {
     total += 1
     let engine = TelexEngine(modernToneStyle: modern)
-    var output = ""
+    var text = ""
     for key in keys {
         if key == " " {
-            output += engine.composed + " "
-            engine.reset()
+            text += engine.composed + " "
+            engine.endWord()
         } else if key == "<" {
-            engine.backspace()
+            if engine.isEmpty {
+                if !text.isEmpty { text.removeLast() }
+                // Từ trước được mở lại: nó chuyển từ phần đã gõ xong sang từ đang soạn.
+                if engine.backspace() { text.removeLast(engine.composed.count) }
+            } else {
+                engine.backspace()
+            }
         } else {
             engine.process(key)
         }
     }
-    output += engine.composed
+    let output = text + engine.composed
     if output != expected {
         failures += 1
         print("FAIL (dòng \(line)): \"\(keys)\" -> \"\(output)\", mong đợi \"\(expected)\"")
@@ -83,6 +90,17 @@ check("vieetj<t", "việt")
 check("vieetj<<t", "vit")
 check("clas<<<as", "cá")
 check("a<", "")
+
+// Xoá ngược về từ vừa gõ xong để sửa dấu tiếp
+check("vieet <j", "việt")
+check("tieeng <s", "tiếng")
+check("vieetj <z", "viêt")
+check("xin chao <f", "xin chào")
+check("viet  <j", "viet j")
+check("vieet  <<j", "việt")
+check("viet <<<s", "ví")
+check("class <s", "classs")
+check("vieet <j <<<<<as", "á")
 
 print("\(total - failures)/\(total) trường hợp đạt")
 if failures > 0 { exit(1) }
