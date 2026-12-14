@@ -7,8 +7,21 @@ private let autocompleteApps: Set<String> = ["com.apple.Spotlight"]
 /// đầu tiên chỉ xoá phần bôi đen. Ở đây gõ trước một ký tự đệm (đè lên phần bôi đen, nếu có)
 /// rồi xoá thêm một lần. Không hỏi Accessibility để khỏi bật chế độ trình đọc màn hình của Chromium.
 private let browserApps: Set<String> = [
-    "com.google.Chrome", "com.microsoft.edgemac", "com.apple.Safari", "com.brave.Browser",
-    "company.thebrowser.Browser", "org.mozilla.firefox", "com.operasoftware.Opera", "com.vivaldi.Vivaldi",
+    "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
+    "org.chromium.Chromium", "com.microsoft.edgemac", "com.microsoft.edgemac.Beta",
+    "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary", "com.apple.Safari",
+    "com.apple.SafariTechnologyPreview", "com.brave.Browser", "company.thebrowser.Browser",
+    "company.thebrowser.dia", "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition",
+    "org.mozilla.nightly", "app.zen-browser.zen", "com.kagi.kagimacOS", "com.operasoftware.Opera",
+    "com.vivaldi.Vivaldi",
+]
+/// App gốc của Apple tự sửa chữ sau dấu cách (tự viết hoa đầu câu, tự sửa chính tả). Khi xoá ngược
+/// về từ vừa gõ, đọc lại từ đó trong ô nhập liệu qua Accessibility (app gốc trả lời nhanh, không
+/// bị chậm như Chromium/Electron) để không sửa dấu trên chữ cũ đã bị app đổi.
+private let autocorrectingApps: Set<String> = [
+    "com.apple.Notes", "com.apple.TextEdit", "com.apple.MobileSMS", "com.apple.mail",
+    "com.apple.iWork.Pages", "com.apple.iWork.Keynote", "com.apple.iWork.Numbers",
+    "com.apple.Stickies", "com.apple.reminders",
 ]
 /// Ký tự đệm: khoảng trắng hẹp, thanh địa chỉ không tự điền gợi ý sau ký tự này.
 private let placeholderCharacter: UniChar = 0x202F
@@ -86,8 +99,10 @@ final class KeyboardHook {
             engine.reset()
             return passThrough
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            // Bấm chuột có thể đổi vị trí con trỏ: bắt đầu từ mới.
+            // Bấm chuột có thể đổi vị trí con trỏ: bắt đầu từ mới. Ctrl+Shift+bấm chuột không
+            // phải phím tắt đổi Việt/Anh.
             engine.reset()
+            toggleShortcutPending = false
             return passThrough
         case .flagsChanged:
             handleToggleShortcut(event.flags)
@@ -108,7 +123,7 @@ final class KeyboardHook {
         }
 
         if CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)) == backspaceKeyCode {
-            engine.backspace()
+            if engine.backspace() { checkReopenedWord() }
             return passThrough
         }
 
@@ -130,6 +145,61 @@ final class KeyboardHook {
 
         replace(before, with: after, proxy: proxy)
         return nil
+    }
+
+    /// Từ vừa được mở lại khi xoá ngược về nó. Ở các app tự sửa chữ, đối chiếu với chữ thật trong
+    /// ô nhập liệu: chỉ khác hoa/thường thì lấy chữ thật, khác hẳn thì bỏ (không sửa dấu nữa).
+    /// Phím xoá lúc này chưa tới app, nên ký tự cuối trước con trỏ vẫn là dấu cách đang bị xoá.
+    private func checkReopenedWord() {
+        guard let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+              autocorrectingApps.contains(app) else { return }
+        let remembered = engine.composed
+        guard let actual = textBeforeCaret(length: remembered.utf16.count, skipping: 1), actual != remembered else { return }
+        if actual.lowercased() == remembered.lowercased() {
+            engine.replaceWord(with: actual)
+        } else {
+            engine.reset()
+        }
+    }
+
+    /// `length` đơn vị UTF-16 kết thúc cách con trỏ `skipping` đơn vị, đọc qua Accessibility.
+    private func textBeforeCaret(length: Int, skipping: Int) -> String? {
+        guard let element = focusedElement() else { return nil }
+        guard let cursor = selectedRange(of: element), cursor.length == 0,
+              cursor.location >= length + skipping else { return nil }
+        var range = CFRange(location: cursor.location - skipping - length, length: length)
+        guard let rangeValue = AXValueCreate(.cfRange, &range) else { return nil }
+        var text: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(
+            element, kAXStringForRangeParameterizedAttribute as CFString, rangeValue, &text
+        ) == .success else { return nil }
+        return text as? String
+    }
+
+    private func focusedElement() -> AXUIElement? {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.05)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
+        let element = focused as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, 0.05)
+        return element
+    }
+
+    private func selectedRange(of element: AXUIElement) -> CFRange? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
+        return range
+    }
+
+    private func setSelectedRange(_ range: CFRange, of element: AXUIElement) -> Bool {
+        var range = range
+        guard let value = AXValueCreate(.cfRange, &range) else { return false }
+        return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
     }
 
     private func handleToggleShortcut(_ flags: CGEventFlags) {
@@ -180,24 +250,17 @@ final class KeyboardHook {
     }
 
     /// Thay `removing` đơn vị UTF-16 ngay trước con trỏ bằng `inserting`, qua Accessibility.
-    /// Trả về false (không đổi gì) nếu ô nhập liệu không cho làm vậy.
+    /// Trả về false khi ô nhập liệu vẫn y như cũ (để gửi phím xoá thay thế). Đã chọn được đoạn chữ
+    /// mà không ghi được thì trả con trỏ về chỗ cũ; không trả về được thì dừng hẳn (trả về true),
+    /// vì phím xoá lúc đó sẽ xoá cả đoạn đang chọn.
     private func replaceInFocusedField(removing count: Int, inserting text: String) -> Bool {
-        let system = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(system, 0.05)
-        var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
-        let element = focused as! AXUIElement
-        AXUIElementSetMessagingTimeout(element, 0.05)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return false }
-        var cursor = CFRange()
-        guard AXValueGetValue(value as! AXValue, .cfRange, &cursor), cursor.length == 0, cursor.location >= count else { return false }
-        var target = CFRange(location: cursor.location - count, length: count)
-        guard let range = AXValueCreate(.cfRange, &target),
-              AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, range) == .success else { return false }
-        return AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success
+        guard let element = focusedElement(), let cursor = selectedRange(of: element),
+              cursor.length == 0, cursor.location >= count else { return false }
+        guard setSelectedRange(CFRange(location: cursor.location - count, length: count), of: element) else { return false }
+        if AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
+            return true
+        }
+        return !setSelectedRange(cursor, of: element)
     }
 
     /// Bundle ID của app đang giữ ô nhập liệu có con trỏ.

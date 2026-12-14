@@ -50,9 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Đang bắt phím được: đã chạy và quyền Accessibility chưa bị thu hồi.
+    private var isWorking: Bool { hook.isRunning && AXIsProcessTrusted() }
+
     private func refreshTitle() {
-        var title = hook.isRunning ? (hook.isVietnamese ? "V" : "E") : "⚠︎"
-        if hook.isRunning, IsSecureEventInputEnabled() { title += "🔒" }
+        var title = isWorking ? (hook.isVietnamese ? "V" : "E") : "⚠︎"
+        if isWorking, IsSecureEventInputEnabled() { title += "🔒" }
         if statusItem.button?.title != title { statusItem.button?.title = title }
     }
 
@@ -61,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        if !hook.isRunning {
+        if !isWorking {
             menu.addItem(item("Cần cấp quyền Accessibility…", #selector(openAccessibilitySettings)))
             menu.addItem(.separator())
         }
