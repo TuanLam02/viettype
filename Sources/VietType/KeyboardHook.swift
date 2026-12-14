@@ -54,7 +54,7 @@ final class KeyboardHook {
     private let eventSource = CGEventSource(stateID: .combinedSessionState)
     private var tap: CFMachPort?
     private var lastSyntheticTimestamp: CGEventTimestamp = 0
-    /// Đang giữ Ctrl+Shift mà chưa bấm phím nào khác: nhả ra thì đổi Việt/Anh.
+    /// Đang giữ Command+Shift mà chưa bấm phím nào khác: nhả ra thì đổi Việt/Anh.
     private var toggleShortcutPending = false
 
     /// Bắt đầu bắt phím. Trả về false nếu chưa được cấp quyền Accessibility.
@@ -98,7 +98,7 @@ final class KeyboardHook {
             engine.reset()
             return passThrough
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            // Bấm chuột có thể đổi vị trí con trỏ: bắt đầu từ mới. Ctrl+Shift+bấm chuột không
+            // Bấm chuột có thể đổi vị trí con trỏ: bắt đầu từ mới. Command+Shift+bấm chuột không
             // phải phím tắt đổi Việt/Anh.
             engine.reset()
             toggleShortcutPending = false
@@ -203,7 +203,7 @@ final class KeyboardHook {
 
     private func handleToggleShortcut(_ flags: CGEventFlags) {
         let relevant = flags.intersection([.maskControl, .maskShift, .maskCommand, .maskAlternate])
-        let shortcut: CGEventFlags = [.maskControl, .maskShift]
+        let shortcut: CGEventFlags = [.maskCommand, .maskShift]
         if relevant == shortcut {
             toggleShortcutPending = true
         } else if relevant.isEmpty {

@@ -2,7 +2,7 @@
 
 Bộ gõ tiếng Việt Telex nhẹ cho macOS (Apple Silicon và Intel). App chạy ngầm trên thanh menu, không hiện trên Dock.
 
-- Biểu tượng **V**: đang gõ tiếng Việt. **E**: đang gõ tiếng Anh. Nhấn rồi nhả **Ctrl+Shift** để đổi.
+- Biểu tượng **V**: đang gõ tiếng Việt. **E**: đang gõ tiếng Anh. Nhấn rồi nhả **Command+Shift** để đổi (nhấn kèm phím khác như ⌘⇧Z thì không đổi).
 - **⚠︎**: chưa được cấp quyền Accessibility.
 - **🔒**: một app đang bật Secure Input (ô mật khẩu, Terminal…), macOS tạm chặn mọi bộ gõ kiểu này.
 

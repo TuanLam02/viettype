@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
-        menu.addItem(item("Gõ tiếng Việt (nhấn ⌃⇧ để đổi)", #selector(toggleVietnamese), on: hook.isVietnamese))
+        menu.addItem(item("Gõ tiếng Việt (nhấn ⌘⇧ để đổi)", #selector(toggleVietnamese), on: hook.isVietnamese))
         menu.addItem(item("Đặt dấu oà, uý (thay vì òa, úy)", #selector(toggleToneStyle), on: Settings.modernToneStyle))
         menu.addItem(item("Khởi động cùng máy", #selector(toggleLaunchAtLogin), on: SMAppService.mainApp.status == .enabled))
         menu.addItem(.separator())
