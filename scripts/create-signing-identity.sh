@@ -15,18 +15,21 @@ fi
 WORK="$(mktemp -d)"
 # Khoá bí mật chỉ nằm tạm ở đây rồi bị xoá ngay sau khi nhập vào Keychain.
 trap 'rm -rf "$WORK"' EXIT
-PASS="$(openssl rand -hex 16)"
+# Gọi đúng LibreSSL có sẵn của macOS: OpenSSL 3 (Homebrew) tạo file .p12 mà Keychain có thể không nhập được.
+OPENSSL=/usr/bin/openssl
+# Mật khẩu tạm truyền qua biến môi trường, không hiện trong danh sách tiến trình.
+export PASS="$("$OPENSSL" rand -hex 16)"
 
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+"$OPENSSL" req -x509 -newkey rsa:2048 -nodes -days 3650 \
     -keyout "$WORK/key.pem" -out "$WORK/cert.pem" \
     -subj "/CN=$IDENTITY" \
     -addext "basicConstraints=critical,CA:false" \
     -addext "keyUsage=critical,digitalSignature" \
     -addext "extendedKeyUsage=critical,codeSigning" 2>/dev/null
 
-openssl pkcs12 -export -name "$IDENTITY" \
+"$OPENSSL" pkcs12 -export -name "$IDENTITY" \
     -inkey "$WORK/key.pem" -in "$WORK/cert.pem" \
-    -out "$WORK/identity.p12" -passout "pass:$PASS"
+    -out "$WORK/identity.p12" -passout env:PASS
 
 # Chỉ cho phép công cụ codesign dùng khoá này.
 security import "$WORK/identity.p12" -k "$KEYCHAIN" -P "$PASS" -T /usr/bin/codesign >/dev/null
