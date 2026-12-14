@@ -95,8 +95,9 @@ check("clas<<<as", "cá")
 check("a<", "")
 
 // "w" lặp, "gi"/"qu" + w, vần sai có âm cuối
-check("ww www.google.com Www", "ww www.google.com Www")
-check("tww aww", "tww aw")
+check("ww www.google.com Www", "w www.google.com Www")
+check("tww aww nhww", "tw aw nhw")
+check("Ww WW wwww", "W W wwww")
 check("giwx giwax", "giữ giữa")
 check("quw", "quw")
 check("wan wat uwanf", "wan wat uwanf")

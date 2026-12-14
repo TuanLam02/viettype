@@ -52,6 +52,8 @@ public final class TelexEngine {
         rawKeys.append(key)
         if literalMode {
             word.append(key)
+            // Từ chỉ toàn chữ w ("www"): giữ đúng các phím đã gõ để gõ địa chỉ web vẫn đúng.
+            if rawKeys.count > 2, rawKeys.allSatisfy({ $0 == "w" || $0 == "W" }) { word = rawKeys }
             return
         }
 
@@ -71,9 +73,9 @@ public final class TelexEngine {
         }
 
         switch result {
-        case .restoreRaw:
-            // Gõ lặp "w" sau chữ ư đứng riêng: trả lại đúng các phím đã gõ ("www" giữ nguyên).
-            word = rawKeys
+        case .reverted:
+            // Gõ lặp "w" sau chữ ư do "w" tạo ra: trả lại chữ w ("ww" -> "w", "tww" -> "tw").
+            word = next
             literalMode = true
             return
         case .undone:
@@ -161,7 +163,7 @@ public final class TelexEngine {
 
     // MARK: - Các phép biến đổi
 
-    private enum EditResult { case applied, undone, restoreRaw, notApplicable }
+    private enum EditResult { case applied, undone, reverted, notApplicable }
 
     private func currentTone(_ w: [Character]) -> Int {
         w.map(VietnameseLetters.tone(of:)).first { $0 != 0 } ?? 0
@@ -236,10 +238,11 @@ public final class TelexEngine {
             return .applied
         }
 
-        // Gõ lặp "w" sau chữ ư do chính "w" tạo ra (không gõ chữ u): trả lại các phím đã gõ.
+        // Gõ lặp "w" sau chữ ư do chính "w" tạo ra (không gõ chữ u): ư trở lại thành chữ w đã gõ.
         if nucleus.count == 1, VietnameseLetters.base(of: w[nucleus[0]]) == "ư",
            !rawKeys.dropLast().contains(where: { VietnameseLetters.plain(of: $0) == "u" }) {
-            return .restoreRaw
+            w[nucleus[0]] = VietnameseLetters.isUpper(w[nucleus[0]]) ? "W" : "w"
+            return .reverted
         }
 
         // "uo": có âm cuối hoặc nguyên âm theo sau thì móc cả hai ("nguoiw" -> "người");
