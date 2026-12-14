@@ -1,8 +1,13 @@
 import Cocoa
 import VietEngine
 
-/// Đánh dấu các phím do chính app gửi, để không xử lý lại chúng.
-private let syntheticMarker: Int64 = 0x5649_4554 // "VIET"
+/// App tự điền gợi ý và bôi đen phần gợi ý ngay sau con trỏ khi đang gõ.
+private let autocompleteApps: Set<String> = ["com.apple.Spotlight"]
+/// Nhận ra phím do chính app gửi (theo mã tiến trình nguồn) để không xử lý lại chúng.
+private let ownProcessID = Int64(ProcessInfo.processInfo.processIdentifier)
+/// Khoảng cách thời điểm tối thiểu giữa các phím app gửi, để mỗi phím có thời điểm riêng
+/// như phím thật (giống cách GoTiengViet gửi phím).
+private let syntheticEventSpacingNs: UInt64 = 100_000
 private let backspaceKeyCode: CGKeyCode = 51
 
 /// Bắt phím toàn hệ thống và thêm dấu tiếng Việt cho từ đang gõ.
@@ -24,7 +29,10 @@ final class KeyboardHook {
     private(set) var isRunning = false
 
     private let engine = TelexEngine()
+    /// Tạo phím từ trạng thái bàn phím của phiên đăng nhập, để phím mang đủ thông tin như phím thật.
+    private let eventSource = CGEventSource(stateID: .combinedSessionState)
     private var tap: CFMachPort?
+    private var lastSyntheticTimestamp: CGEventTimestamp = 0
     /// Đang giữ Ctrl+Shift mà chưa bấm phím nào khác: nhả ra thì đổi Việt/Anh.
     private var toggleShortcutPending = false
 
@@ -82,7 +90,7 @@ final class KeyboardHook {
         }
 
         toggleShortcutPending = false
-        if event.getIntegerValueField(.eventSourceUserData) == syntheticMarker { return passThrough }
+        if event.getIntegerValueField(.eventSourceUnixProcessID) == ownProcessID { return passThrough }
         guard isVietnamese else { return passThrough }
 
         if !event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty {
@@ -138,52 +146,61 @@ final class KeyboardHook {
         let deleteCount = old.count - common
 
         if deleteCount > 0 {
-            // Spotlight, thanh địa chỉ trình duyệt... tự điền rồi bôi đen phần gợi ý phía sau con trỏ.
-            // Khi đó phím xoá đầu tiên chỉ xoá phần bôi đen, nên phải xoá thêm một lần.
-            let extra = focusedFieldHasSelection() ? 1 : 0
+            // Spotlight tự điền rồi bôi đen phần gợi ý phía sau con trỏ; khi đó phím xoá đầu tiên
+            // chỉ xoá phần bôi đen, nên phải xoá thêm một lần. Chỉ hỏi Accessibility ở Spotlight:
+            // hỏi các app Chromium/Electron (Zalo, VS Code...) bật chế độ trình đọc màn hình của chúng.
+            let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+            let selection = autocompleteApps.contains(app) ? focusedSelection() : nil
+            let extra = (selection?.length ?? 0) > 0 ? 1 : 0
             for _ in 0..<(deleteCount + extra) { postBackspace(proxy: proxy) }
         }
-        for character in new[common...] {
-            post(unicode: Array(String(character).utf16), proxy: proxy)
-        }
+        // Gửi cả phần chữ mới trong một phím, giống các bộ gõ khác.
+        let inserted = Array(String(new[common...]).utf16)
+        if !inserted.isEmpty { post(unicode: inserted, proxy: proxy) }
     }
 
-    /// Ô nhập liệu đang focus có vùng chữ được bôi đen hay không (hỏi qua Accessibility).
-    /// App không trả lời kịp (quá 50 ms) hoặc không hỗ trợ thì coi như không có.
-    private func focusedFieldHasSelection() -> Bool {
+    /// Vùng chữ đang bôi đen trong ô nhập liệu đang focus (hỏi qua Accessibility).
+    /// App không trả lời kịp (quá 50 ms) hoặc không hỗ trợ thì trả về nil.
+    private func focusedSelection() -> CFRange? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.05)
         var focused: CFTypeRef?
         guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
-              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+              let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
         let element = focused as! AXUIElement
         AXUIElementSetMessagingTimeout(element, 0.05)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return false }
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var range = CFRange()
-        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return false }
-        return range.length > 0
+        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
+        return range
     }
 
     private func postBackspace(proxy: CGEventTapProxy) {
         for keyDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: backspaceKeyCode, keyDown: keyDown) else { continue }
+            guard let event = CGEvent(keyboardEventSource: eventSource, virtualKey: backspaceKeyCode, keyDown: keyDown) else { continue }
             send(event, proxy: proxy)
         }
     }
 
     private func post(unicode: [UniChar], proxy: CGEventTapProxy) {
         for keyDown in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: keyDown) else { continue }
+            guard let event = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: keyDown) else { continue }
             event.keyboardSetUnicodeString(stringLength: unicode.count, unicodeString: unicode)
             send(event, proxy: proxy)
         }
     }
 
     private func send(_ event: CGEvent, proxy: CGEventTapProxy) {
-        event.flags = []
-        event.setIntegerValueField(.eventSourceUserData, value: syntheticMarker)
+        // Giữ các cờ hệ thống như phím thật (gồm cờ "không gộp phím"), chỉ bỏ phím bổ trợ.
+        // Thiếu các cờ này, Zalo làm mất chữ vừa thêm dấu khi gõ nhanh (đã kiểm chứng).
+        event.flags = event.flags
+            .subtracting([.maskShift, .maskControl, .maskAlternate, .maskCommand, .maskAlphaShift])
+            .union(.maskNonCoalesced)
+        let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        lastSyntheticTimestamp = max(now, lastSyntheticTimestamp + syntheticEventSpacingNs)
+        event.timestamp = lastSyntheticTimestamp
         event.tapPostEvent(proxy)
     }
 }
