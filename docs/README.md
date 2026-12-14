@@ -14,6 +14,7 @@ Yêu cầu: macOS 13 trở lên, chip Apple Silicon, có Command Line Tools (kh�
 xcode-select --install          # bỏ qua nếu máy đã có
 git clone https://github.com/TuanLam02/viettype.git
 cd viettype
+./scripts/create-signing-identity.sh   # chỉ chạy một lần trên mỗi máy
 ./scripts/install.sh
 ```
 
@@ -30,7 +31,7 @@ git pull
 ./scripts/install.sh
 ```
 
-App được ký tạm (ad-hoc) nên **mỗi lần build lại** macOS coi là app mới. Khi đó vào Accessibility, xoá VietType cũ bằng nút **−** rồi bật lại bản mới.
+`create-signing-identity.sh` tạo một chứng chỉ ký riêng trong Keychain đăng nhập bằng công cụ có sẵn của macOS. Nhờ chứng chỉ cố định này, quyền Accessibility được giữ qua các lần build lại. Nếu bỏ qua bước đó, app chỉ được ký tạm (ad-hoc) và **mỗi lần build lại** phải vào Accessibility xoá VietType cũ bằng nút **−** rồi bật lại.
 
 ## Cách gõ
 

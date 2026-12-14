@@ -21,7 +21,15 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/Contents/MacOS"
 cp "$BIN_DIR/$APP_NAME" "$STAGE/Contents/MacOS/$APP_NAME"
 cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
-codesign --force --sign - "$STAGE"
+# Ký bằng chứng chỉ riêng (scripts/create-signing-identity.sh) để giữ quyền Accessibility
+# qua các lần build lại; chưa có chứng chỉ thì ký tạm (ad-hoc).
+IDENTITY="VietType Local Signing"
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+    codesign --force --sign "$IDENTITY" "$STAGE"
+else
+    echo "    Chưa có chứng chỉ ký riêng: ký tạm. Chạy ./scripts/create-signing-identity.sh để khỏi cấp quyền lại mỗi lần build."
+    codesign --force --sign - "$STAGE"
+fi
 
 echo "==> Cài vào $DEST"
 pkill -x "$APP_NAME" || true
@@ -30,5 +38,5 @@ cp -R "$STAGE" "$DEST"
 open "$DEST"
 
 echo "==> Xong. Biểu tượng V/E đã hiện trên thanh menu."
-echo "    Lần đầu (hoặc sau mỗi lần build lại): cấp quyền cho VietType trong"
+echo "    Lần đầu: cấp quyền cho VietType trong"
 echo "    System Settings → Privacy & Security → Accessibility."
