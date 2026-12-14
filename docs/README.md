@@ -1,14 +1,26 @@
 # VietType
 
-Bộ gõ tiếng Việt Telex nhẹ cho macOS (Apple Silicon). App chạy ngầm trên thanh menu, không hiện trên Dock.
+Bộ gõ tiếng Việt Telex nhẹ cho macOS (Apple Silicon và Intel). App chạy ngầm trên thanh menu, không hiện trên Dock.
 
 - Biểu tượng **V**: đang gõ tiếng Việt. **E**: đang gõ tiếng Anh. Nhấn rồi nhả **Ctrl+Shift** để đổi.
 - **⚠︎**: chưa được cấp quyền Accessibility.
 - **🔒**: một app đang bật Secure Input (ô mật khẩu, Terminal…), macOS tạm chặn mọi bộ gõ kiểu này.
 
-## Cài trên máy mới
+## Tải về và dùng ngay
 
-Yêu cầu: macOS 13 trở lên, chip Apple Silicon, có Command Line Tools (không cần Xcode).
+1. Vào trang [Releases](https://github.com/TuanLam02/viettype/releases) (đăng nhập GitHub), tải file `VietType-x.y.dmg` mới nhất.
+2. Mở file `.dmg`, kéo **VietType** vào thư mục **Applications**.
+3. Mở VietType trong Applications. Lần đầu macOS báo không mở được vì app không đến từ App Store hay nhà phát triển đã đăng ký với Apple: vào **System Settings → Privacy & Security**, kéo xuống, bấm **Open Anyway**.
+4. Khi VietType xin quyền, bật **VietType** trong **Privacy & Security → Accessibility**.
+5. Thoát các bộ gõ tiếng Việt khác (GoTiengViet, EVKey, OpenKey, UniKey…).
+
+App tự bật **Khởi động cùng máy** ở lần mở đầu tiên. File `.dmg` chạy được trên cả chip Apple Silicon và Intel, macOS 13 trở lên.
+
+Tạo file `.dmg` mới (trên máy có chứng chỉ ký): `./scripts/package.sh`, kết quả ở `.build/VietType-<phiên bản>.dmg`. Phiên bản lấy từ `CFBundleShortVersionString` trong `Resources/Info.plist`. Các bản được ký cùng một chứng chỉ thì máy đã cấp quyền không phải cấp lại khi cập nhật.
+
+## Cài từ mã nguồn
+
+Yêu cầu: macOS 13 trở lên, có Command Line Tools (không cần Xcode).
 
 ```bash
 xcode-select --install          # bỏ qua nếu máy đã có
@@ -18,11 +30,10 @@ cd viettype
 ./scripts/install.sh
 ```
 
-Script sẽ chạy bộ kiểm thử, build, cài vào `/Applications/VietType.app` rồi mở app. Sau đó:
+`install.sh` chạy bộ kiểm thử, build, cài vào `/Applications/VietType.app` rồi mở app. Sau đó:
 
 1. Thoát các bộ gõ tiếng Việt khác (GoTiengViet, EVKey, OpenKey, UniKey…) để không bị thêm dấu hai lần.
 2. Vào **System Settings → Privacy & Security → Accessibility**, bật **VietType**.
-3. Trong menu của VietType, bật **Khởi động cùng máy**.
 
 ## Cập nhật
 
