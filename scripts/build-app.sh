@@ -21,9 +21,10 @@ done
 
 echo "==> Đóng gói $APP_NAME.app" >&2
 rm -rf "$STAGE"
-mkdir -p "$STAGE/Contents/MacOS"
+mkdir -p "$STAGE/Contents/MacOS" "$STAGE/Contents/Resources"
 lipo -create "${BINARIES[@]}" -output "$STAGE/Contents/MacOS/$APP_NAME"
 cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
+cp "$ROOT/Resources/AppIcon.icns" "$STAGE/Contents/Resources/AppIcon.icns"
 
 # Ký bằng chứng chỉ riêng (scripts/create-signing-identity.sh) để giữ quyền Accessibility
 # qua các lần cập nhật; chưa có chứng chỉ thì ký tạm (ad-hoc).
