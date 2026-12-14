@@ -48,7 +48,10 @@ check("khuyeens nguyeenx", "khuyến nguyễn")
 check("gif giaf giuwax gieengs", "gì già giữa giếng")
 check("quys quoocs quaf", "quý quốc quà")
 check("ngoaif khuya", "ngoài khuya")
-check("thuowr", "thưở")
+check("thuowr huow khuow", "thuở huơ khuơ")
+check("thuowwr", "thưở")
+check("nguowif huowu thuowng duowngf", "người hươu thương dường")
+check("tuowngf truowcs", "tường trước")
 check("nhw tw", "như tư")
 
 // Gõ dấu ở cuối từ (gõ tự do)
@@ -90,6 +93,17 @@ check("vieetj<t", "việt")
 check("vieetj<<t", "vit")
 check("clas<<<as", "cá")
 check("a<", "")
+
+// "w" lặp, "gi"/"qu" + w, vần sai có âm cuối
+check("ww www.google.com Www", "ww www.google.com Www")
+check("tww aww", "tww aw")
+check("giwx giwax", "giữ giữa")
+check("quw", "quw")
+check("wan wat uwanf", "wan wat uwanf")
+check("uwng tuwj", "ưng tự")
+
+// Xoá rồi gõ tiếp chữ không phải tiếng Việt: trả lại phím gốc không dấu
+check("vieejt<sh", "vieejsh")
 
 // Xoá ngược về từ vừa gõ xong để sửa dấu tiếp
 check("vieet <j", "việt")

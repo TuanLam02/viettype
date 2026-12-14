@@ -74,6 +74,11 @@ public final class TelexEngine {
         }
 
         switch result {
+        case .restoreRaw:
+            // Gõ lặp "w" sau chữ ư đứng riêng: trả lại đúng các phím đã gõ ("www" giữ nguyên).
+            word = rawKeys
+            literalMode = true
+            return
         case .undone:
             // Gõ lặp phím dấu để huỷ dấu ("ass" -> "as"), giữ nguyên phần còn lại của từ.
             next.append(key)
@@ -86,6 +91,7 @@ public final class TelexEngine {
             break
         }
 
+        normalizeHorn(&next)
         normalizeTone(&next)
         if VietnameseSyllable.isValid(next) {
             word = next
@@ -105,24 +111,56 @@ public final class TelexEngine {
             if word.isEmpty {
                 clearWord()
             } else {
-                rawKeys = word
-                literalMode = !VietnameseSyllable.isValid(word)
+                load(word)
             }
             return false
         }
         guard !previousWord.isEmpty else { return false }
         charactersAfterPreviousWord -= 1
         guard charactersAfterPreviousWord == 0 else { return false }
-        word = previousWord
-        rawKeys = word
-        literalMode = !VietnameseSyllable.isValid(word)
+        load(previousWord)
         previousWord.removeAll()
         return true
     }
 
+    /// Thay từ đang soạn bằng chữ thực sự đang nằm trong ô nhập liệu (khi app đã tự sửa từ đó,
+    /// ví dụ tự viết hoa chữ đầu câu).
+    public func replaceWord(with text: String) {
+        load(Array(text))
+    }
+
+    /// Nạp một từ đã có dấu làm từ đang soạn. Các phím gốc được suy ra theo Telex ("việt" ->
+    /// "vieejt"), để nếu từ hoá ra không phải tiếng Việt thì trả lại chữ không dấu.
+    private func load(_ text: [Character]) {
+        word = text
+        rawKeys = Self.telexKeys(for: text)
+        literalMode = !VietnameseSyllable.isValid(word)
+    }
+
+    private static func telexKeys(for text: [Character]) -> [Character] {
+        let markKey: [Character: Character] = ["â": "a", "ă": "w", "ê": "e", "ô": "o", "ơ": "w", "ư": "w"]
+        let toneKeys: [Character] = ["s", "f", "r", "x", "j"]
+        var keys: [Character] = []
+        var tone = 0
+        for c in text {
+            if c == "đ" || c == "Đ" {
+                keys += [c == "Đ" ? "D" : "d", "d"]
+                continue
+            }
+            let plain = VietnameseLetters.plain(of: c)
+            keys.append(VietnameseLetters.isUpper(c) ? Character(plain.uppercased()) : plain)
+            if VietnameseLetters.isVowel(c) {
+                if let mark = markKey[VietnameseLetters.base(of: c)] { keys.append(mark) }
+                if VietnameseLetters.tone(of: c) != 0 { tone = VietnameseLetters.tone(of: c) }
+            }
+        }
+        if tone != 0 { keys.append(toneKeys[tone - 1]) }
+        return keys
+    }
+
     // MARK: - Các phép biến đổi
 
-    private enum EditResult { case applied, undone, notApplicable }
+    private enum EditResult { case applied, undone, restoreRaw, notApplicable }
 
     private func currentTone(_ w: [Character]) -> Int {
         w.map(VietnameseLetters.tone(of:)).first { $0 != 0 } ?? 0
@@ -181,21 +219,43 @@ public final class TelexEngine {
         guard let parts = VietnameseSyllable.parse(w) else { return .notApplicable }
         let nucleus = Array(parts.nucleus)
 
+        let initial = String(w[..<parts.initialEnd].map(VietnameseLetters.plain(of:)))
+        let horn: Character = VietnameseLetters.isUpper(key) ? "Ư" : "ư"
+
         if nucleus.isEmpty {
-            w.append(VietnameseLetters.isUpper(key) ? "Ư" : "ư")
+            // "qu" đã có chữ u, không thêm ư nữa ("quw" giữ nguyên).
+            if initial == "qu" { return .notApplicable }
+            w.append(horn)
             return .applied
         }
 
-        // "uo" được đánh móc cả hai chữ: "nguoiw" -> "người".
+        // "gi" + w -> "giư" ("giwx" -> "giữ"): chữ i ở đây thuộc phụ âm đầu.
+        if initial == "g", nucleus.count == 1, !parts.hasFinal, VietnameseLetters.base(of: w[nucleus[0]]) == "i" {
+            w.append(horn)
+            return .applied
+        }
+
+        // Gõ lặp "w" sau chữ ư do chính "w" tạo ra (không gõ chữ u): trả lại các phím đã gõ.
+        if nucleus.count == 1, VietnameseLetters.base(of: w[nucleus[0]]) == "ư",
+           !rawKeys.dropLast().contains(where: { VietnameseLetters.plain(of: $0) == "u" }) {
+            return .restoreRaw
+        }
+
+        // "uo": có âm cuối hoặc nguyên âm theo sau thì móc cả hai ("nguoiw" -> "người");
+        // đứng cuối thì chỉ móc chữ o ("thuowr" -> "thuở"), gõ thêm "w" nữa thì móc cả hai.
         if let k = nucleus.dropLast().first(where: {
             VietnameseLetters.plain(of: w[$0]) == "u" && VietnameseLetters.plain(of: w[$0 + 1]) == "o"
         }) {
-            if VietnameseLetters.hasHorn(w[k]), VietnameseLetters.hasHorn(w[k + 1]) {
+            let uHorn = VietnameseLetters.hasHorn(w[k]), oHorn = VietnameseLetters.hasHorn(w[k + 1])
+            if uHorn, oHorn {
                 w[k] = VietnameseLetters.replacingBase(of: w[k], with: "u")
                 w[k + 1] = VietnameseLetters.replacingBase(of: w[k + 1], with: "o")
                 return .undone
             }
-            w[k] = VietnameseLetters.replacingBase(of: w[k], with: "ư")
+            let closed = parts.hasFinal || k + 2 < parts.nucleusEnd
+            if oHorn || uHorn || closed {
+                w[k] = VietnameseLetters.replacingBase(of: w[k], with: "ư")
+            }
             w[k + 1] = VietnameseLetters.replacingBase(of: w[k + 1], with: "ơ")
             return .applied
         }
@@ -229,6 +289,18 @@ public final class TelexEngine {
         case "d": w[0] = "đ"; return .applied
         case "D": w[0] = "Đ"; return .applied
         default: return .notApplicable
+        }
+    }
+
+    /// "uơ" chỉ đứng cuối từ ("thuở"); có thêm âm cuối hoặc nguyên âm phía sau thì thành "ươ"
+    /// ("thuơ" + "ng" -> "thương", "huơ" + "u" -> "hươu").
+    private func normalizeHorn(_ w: inout [Character]) {
+        guard let parts = VietnameseSyllable.parse(w) else { return }
+        for k in parts.nucleus.dropLast()
+        where VietnameseLetters.base(of: w[k]) == "u" && VietnameseLetters.base(of: w[k + 1]) == "ơ" {
+            if parts.hasFinal || k + 2 < parts.nucleusEnd {
+                w[k] = VietnameseLetters.replacingBase(of: w[k], with: "ư")
+            }
         }
     }
 

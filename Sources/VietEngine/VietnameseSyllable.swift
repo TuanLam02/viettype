@@ -39,6 +39,11 @@ enum VietnameseSyllable {
     private static let plainNucleiWithFinal: Set<String> = [
         "a", "e", "i", "o", "u", "y", "ie", "ye", "oa", "oe", "oo", "ua", "ue", "uo", "uy", "uye",
     ]
+    /// Phần nguyên âm (giữ dấu mũ/móc) được phép đứng trước phụ âm cuối, kể cả dạng chưa gõ đủ
+    /// dấu mũ/móc ("tuan" trước khi thành "tuân"). Chặn các vần như "ưan", "ưat".
+    private static let markedNucleiWithFinal: Set<String> = plainNucleiWithFinal.union([
+        "ă", "â", "ê", "ô", "ơ", "ư", "iê", "yê", "oă", "uâ", "uê", "uô", "ươ", "ưo", "uyê",
+    ])
 
     private static func prefixClosure(_ words: [String]) -> Set<String> {
         var result: Set<String> = []
@@ -89,7 +94,8 @@ enum VietnameseSyllable {
         }
         guard initials.contains(initial) else { return false }
         if final.isEmpty { return plainNucleusPrefixes.contains(nucleus) }
-        guard finals.contains(final), plainNucleiWithFinal.contains(nucleus) else { return false }
+        guard finals.contains(final), plainNucleiWithFinal.contains(nucleus),
+              markedNucleiWithFinal.contains(markedNucleus(word, parts)) else { return false }
         // Vần tắc (c, ch, p, t) chỉ đi với dấu sắc hoặc nặng.
         if stopFinals.contains(final) {
             let tone = word.map(VietnameseLetters.tone(of:)).first { $0 != 0 } ?? 0
