@@ -48,7 +48,7 @@ git pull
 
 Telex: `s f r x j` = sắc, huyền, hỏi, ngã, nặng; `z` = xoá dấu; `aa ee oo` = â ê ô; `aw ow uw` = ă ơ ư; `dd` = đ; gõ lặp phím để huỷ (`ass` → `as`). Có thể gõ dấu ở cuối từ (`vietej` → `việt`). Từ không phải tiếng Việt (`class`, `windows`) được giữ nguyên.
 
-`thuowr` → `thuở` (gõ thêm `w`: `thưở`). `w` → `ư`, gõ thêm `w` thì về lại chữ `w` (`ww` → `w`, `tww` → `tw`). Gõ `www` vẫn ra `www`, nên gõ địa chỉ web vẫn đúng.
+`thuowr` → `thuở` (gõ thêm `w`: `thưở`). Chỉ cần một `w` cho `ươ`: `dduwocj` → `được`, `huwongs` → `hướng` (gõ `dduwowcj` cũng được). `w` → `ư`, gõ thêm `w` thì về lại chữ `w` (`ww` → `w`, `tww` → `tw`). Gõ `www` vẫn ra `www`, nên gõ địa chỉ web vẫn đúng.
 
 Gõ xong một từ rồi cách ra, xoá ngược về sát cuối từ đó thì sửa dấu tiếp được (`xin chao`, dấu cách, xoá, `f` → `xin chào`). Chỉ nhớ từ gần nhất; bấm chuột, mũi tên, Enter hoặc đổi app thì quên.
 

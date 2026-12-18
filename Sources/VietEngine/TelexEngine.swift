@@ -251,6 +251,12 @@ public final class TelexEngine {
             VietnameseLetters.plain(of: w[$0]) == "u" && VietnameseLetters.plain(of: w[$0 + 1]) == "o"
         }) {
             let uHorn = VietnameseLetters.hasHorn(w[k]), oHorn = VietnameseLetters.hasHorn(w[k + 1])
+            // ơ được tự thêm sau ư ("duwo" -> "dươ"): "w" gõ sau chữ o chỉ xác nhận, không huỷ dấu.
+            let typedKeys = rawKeys.dropLast()
+            if uHorn, oHorn, let o = typedKeys.lastIndex(where: { VietnameseLetters.plain(of: $0) == "o" }),
+               !typedKeys[o...].contains(where: { $0 == "w" || $0 == "W" }) {
+                return .applied
+            }
             if uHorn, oHorn {
                 w[k] = VietnameseLetters.replacingBase(of: w[k], with: "u")
                 w[k + 1] = VietnameseLetters.replacingBase(of: w[k + 1], with: "o")
@@ -297,13 +303,16 @@ public final class TelexEngine {
     }
 
     /// "uơ" chỉ đứng cuối từ ("thuở"); có thêm âm cuối hoặc nguyên âm phía sau thì thành "ươ"
-    /// ("thuơ" + "ng" -> "thương", "huơ" + "u" -> "hươu").
+    /// ("thuơ" + "ng" -> "thương", "huơ" + "u" -> "hươu"). Không có vần "ưo", nên "ư" + "o"
+    /// thành "ươ" ngay ("dduwocj" -> "được").
     private func normalizeHorn(_ w: inout [Character]) {
         guard let parts = VietnameseSyllable.parse(w) else { return }
-        for k in parts.nucleus.dropLast()
-        where VietnameseLetters.base(of: w[k]) == "u" && VietnameseLetters.base(of: w[k + 1]) == "ơ" {
-            if parts.hasFinal || k + 2 < parts.nucleusEnd {
+        for k in parts.nucleus.dropLast() {
+            let first = VietnameseLetters.base(of: w[k]), second = VietnameseLetters.base(of: w[k + 1])
+            if first == "u", second == "ơ", parts.hasFinal || k + 2 < parts.nucleusEnd {
                 w[k] = VietnameseLetters.replacingBase(of: w[k], with: "ư")
+            } else if first == "ư", second == "o" {
+                w[k + 1] = VietnameseLetters.replacingBase(of: w[k + 1], with: "ơ")
             }
         }
     }
